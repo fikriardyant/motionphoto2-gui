@@ -61,7 +61,7 @@ class MotionPhoto2App(tk.Tk):
     def __init__(self, config_path=None):
         super().__init__()
         self.title("MotionPhoto2 GUI")
-        self.geometry("780x680")
+        self.geometry("820x680")
         self.minsize(640, 520)
         self._config_path = (
             Path(config_path) if config_path else default_config_path()
@@ -79,6 +79,7 @@ class MotionPhoto2App(tk.Tk):
         self._previous_root_level = root_logger.level
         root_logger.addHandler(self._log_handler)
         root_logger.setLevel(logging.INFO)
+        self._apply_styles()
         self._build_vars()
         self._build_ui()
         self._apply_settings(load_settings(self._config_path))
@@ -92,6 +93,115 @@ class MotionPhoto2App(tk.Tk):
                     "Install ExifTool, then restart this app.",
                 ),
             )
+
+    def _apply_styles(self) -> None:
+        style = ttk.Style(self)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        background = "#F8FAFC"
+        surface = "#FFFFFF"
+        foreground = "#0F172A"
+        muted = "#64748B"
+        border = "#64748B"
+        primary = "#334155"
+        primary_active = "#1E293B"
+        hover = "#E2E8F0"
+        destructive = "#DC2626"
+        font = ("Sans", 9)
+        style.configure(
+            ".", background=background, foreground=foreground, font=font
+        )
+        style.configure("TFrame", background=background)
+        style.configure(
+            "TLabel", background=background, foreground=foreground
+        )
+        style.configure(
+            "Title.TLabel",
+            background=background,
+            foreground=foreground,
+            font=("Sans", 13, "bold"),
+        )
+        style.configure(
+            "Subtitle.TLabel",
+            background=background,
+            foreground=muted,
+            font=("Sans", 9),
+        )
+        style.configure(
+            "TRadiobutton",
+            background=background,
+            foreground=foreground,
+            indicatorbackground=surface,
+            indicatorforeground=primary,
+            padding=(2, 4),
+        )
+        style.configure(
+            "TCheckbutton",
+            background=background,
+            foreground=foreground,
+            indicatorbackground=surface,
+            indicatorforeground=primary,
+            padding=(2, 3),
+        )
+        style.configure("Danger.TCheckbutton", foreground=destructive)
+        style.map(
+            "TCheckbutton",
+            background=[("disabled", background)],
+            foreground=[("disabled", muted)],
+        )
+        style.map(
+            "Danger.TCheckbutton",
+            background=[("disabled", background)],
+            foreground=[("disabled", muted)],
+        )
+        style.configure(
+            "TButton",
+            background=surface,
+            foreground=foreground,
+            bordercolor=border,
+            focusthickness=1,
+            focuscolor=primary,
+            padding=(10, 5),
+        )
+        style.map(
+            "TButton",
+            background=[("active", hover), ("disabled", hover)],
+            foreground=[("disabled", muted)],
+        )
+        style.configure(
+            "Primary.TButton",
+            background=primary,
+            foreground="#FFFFFF",
+            bordercolor=primary,
+            focusthickness=1,
+            focuscolor=primary,
+            padding=(14, 5),
+            font=("Sans", 9, "bold"),
+        )
+        style.map(
+            "Primary.TButton",
+            background=[("active", primary_active), ("disabled", "#94A3B8")],
+            foreground=[("disabled", "#FFFFFF")],
+        )
+        style.configure(
+            "TEntry",
+            fieldbackground=surface,
+            foreground=foreground,
+            bordercolor=border,
+            lightcolor=border,
+            darkcolor=border,
+            padding=(8, 5),
+        )
+        style.map("TEntry", bordercolor=[("focus", primary)])
+        style.configure(
+            "TProgressbar",
+            troughcolor="#E2E8F0",
+            background=primary,
+            bordercolor=border,
+            thickness=8,
+        )
 
     def _on_close(self) -> None:
         if self._worker is not None and self._worker.is_alive():
@@ -135,21 +245,29 @@ class MotionPhoto2App(tk.Tk):
         self._verbose = tk.BooleanVar(value=defaults.verbose)
 
     def _build_ui(self) -> None:
-        frame = ttk.Frame(self, padding=10)
+        frame = ttk.Frame(self, padding=16)
         frame.pack(fill="both", expand=True)
         frame.columnconfigure(1, weight=1)
 
+        ttk.Label(
+            frame, text="MotionPhoto2 GUI", style="Title.TLabel"
+        ).grid(row=0, column=0, columnspan=3, sticky="w")
+        ttk.Label(
+            frame,
+            text="Live Photo pairs to Google Motion Photos",
+            style="Subtitle.TLabel",
+        ).grid(row=1, column=0, columnspan=3, sticky="w")
         ttk.Radiobutton(
             frame, text="Folder mode", variable=self._mode,
             value="folder", command=self._set_mode,
-        ).grid(row=0, column=0, sticky="w")
+        ).grid(row=2, column=0, sticky="w", pady=(10, 0))
         ttk.Radiobutton(
             frame, text="Single pair mode", variable=self._mode,
             value="single", command=self._set_mode,
-        ).grid(row=0, column=1, sticky="w")
+        ).grid(row=2, column=1, sticky="w", pady=(10, 0))
 
         self._folder_frame = ttk.Frame(frame)
-        self._folder_frame.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(6, 0))
+        self._folder_frame.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(10, 0))
         self._folder_frame.columnconfigure(1, weight=1)
         self._folder_frame.columnconfigure(2, weight=1)
         ttk.Label(self._folder_frame, text="Input folder").grid(row=0, column=0, sticky="w")
@@ -170,7 +288,7 @@ class MotionPhoto2App(tk.Tk):
         ).grid(row=1, column=2)
 
         self._single_frame = ttk.Frame(frame)
-        self._single_frame.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(6, 0))
+        self._single_frame.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(10, 0))
         self._single_frame.columnconfigure(1, weight=1)
         self._single_frame.columnconfigure(2, weight=1)
         image_types = [("Images", "*.heic *.heif *.avif *.jpg *.jpeg"), ("All files", "*.*")]
@@ -201,7 +319,7 @@ class MotionPhoto2App(tk.Tk):
         ).grid(row=2, column=2)
 
         checks = ttk.Frame(frame)
-        checks.grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        checks.grid(row=4, column=0, columnspan=3, sticky="w", pady=(12, 0))
         options = [
             ("Match by EXIF", self._exif_match),
             ("Recursive", self._recursive),
@@ -214,7 +332,14 @@ class MotionPhoto2App(tk.Tk):
         ]
         self._folder_only_checks = {}
         for index, (label, variable) in enumerate(options):
-            widget = ttk.Checkbutton(checks, text=label, variable=variable)
+            check_style = (
+                "Danger.TCheckbutton"
+                if label in {"Overwrite", "Delete Video"}
+                else "TCheckbutton"
+            )
+            widget = ttk.Checkbutton(
+                checks, text=label, variable=variable, style=check_style
+            )
             widget.grid(
                 row=index // 3, column=index % 3, sticky="w", padx=(0, 12)
             )
@@ -222,7 +347,7 @@ class MotionPhoto2App(tk.Tk):
                 self._folder_only_checks[label] = widget
 
         buttons = ttk.Frame(frame)
-        buttons.grid(row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        buttons.grid(row=5, column=0, columnspan=3, sticky="w", pady=(14, 0))
         self._preset_button = ttk.Button(
             buttons, text="Safe Google Photos Preset", command=self._apply_preset
         )
@@ -231,7 +356,9 @@ class MotionPhoto2App(tk.Tk):
             buttons, text="Preview Scan", command=self._preview
         )
         self._preview_button.pack(side="left", padx=(6, 0))
-        self._run_button = ttk.Button(buttons, text="Run", command=self._run)
+        self._run_button = ttk.Button(
+            buttons, text="Run", command=self._run, style="Primary.TButton"
+        )
         self._run_button.pack(side="left", padx=(6, 0))
         self._cancel_button = ttk.Button(
             buttons, text="Cancel", command=self._cancel_run, state="disabled"
@@ -244,20 +371,43 @@ class MotionPhoto2App(tk.Tk):
         self._open_button.pack(side="left", padx=(6, 0))
 
         self._progress = ttk.Progressbar(frame, mode="determinate", maximum=100)
-        self._progress.grid(row=4, column=0, columnspan=3, sticky="ew", pady=(8, 0))
+        self._progress.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(12, 0))
 
-        self._log_text = scrolledtext.ScrolledText(frame, height=16, wrap="word")
-        self._log_text.grid(row=5, column=0, columnspan=3, sticky="nsew", pady=(8, 0))
-        frame.rowconfigure(5, weight=1)
+        self._log_text = scrolledtext.ScrolledText(
+            frame,
+            height=16,
+            wrap="word",
+            bg="#FFFFFF",
+            fg="#0F172A",
+            font=("Monospace", 9),
+            insertbackground="#334155",
+            selectbackground="#BFDBFE",
+            selectforeground="#0F172A",
+            relief="flat",
+            borderwidth=1,
+            highlightthickness=1,
+            highlightbackground="#64748B",
+            highlightcolor="#334155",
+        )
+        self._log_text.grid(row=7, column=0, columnspan=3, sticky="nsew", pady=(10, 0))
+        frame.rowconfigure(7, weight=1)
+        scrollbar = getattr(self._log_text, "scrollbar", None)
+        if scrollbar is not None:
+            scrollbar.configure(
+                bg="#FFFFFF",
+                troughcolor="#F8FAFC",
+                activebackground="#94A3B8",
+                highlightthickness=0,
+            )
 
     def _set_mode(self) -> None:
         if self._mode.get() == "single":
             self._folder_frame.grid_forget()
-            self._single_frame.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(6, 0))
+            self._single_frame.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(10, 0))
             state = "disabled"
         else:
             self._single_frame.grid_forget()
-            self._folder_frame.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(6, 0))
+            self._folder_frame.grid(row=3, column=0, columnspan=3, sticky="ew", pady=(10, 0))
             state = "normal"
         for widget in self._folder_only_checks.values():
             widget.configure(state=state)
