@@ -8,6 +8,7 @@ Upstream author: Petr Vyskocil (PetrVys)
 Vendored upstream commit: ff46699215f1071ada579140d73994a4be29a399
 
 The files in motionphoto2_gui/engine/ are vendored from that upstream
-commit with import, error-handling, logging, and temp-cleanup adaptations.
+commit with import, error-handling, logging, and temp-cleanup adaptations,
+and removal of unused CLI default helpers in utils.py.
 The upstream MIT license text is kept in the LICENSE file at the
 repository root.

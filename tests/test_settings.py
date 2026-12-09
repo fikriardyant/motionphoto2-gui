@@ -157,3 +157,16 @@ def test_preset_trailing_slash_input(tmp_path):
     preset = apply_safe_preset(settings)
 
     assert preset.output_directory == str(tmp_path / "photos_motion_photos")
+
+
+def test_corrupt_config_logs_warning(tmp_path, caplog):
+    import logging
+
+    path = tmp_path / "config.json"
+    path.write_text("not json", encoding="utf-8")
+
+    with caplog.at_level(logging.WARNING):
+        loaded = load_settings(path)
+
+    assert loaded == GuiSettings()
+    assert "Could not load settings" in caplog.text

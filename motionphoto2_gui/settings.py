@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
@@ -33,8 +34,10 @@ def load_settings(path: Path) -> GuiSettings:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except Exception:
+        logging.warning("Could not load settings from %s; using defaults.", path)
         return GuiSettings()
     if not isinstance(data, dict):
+        logging.warning("Could not load settings from %s; using defaults.", path)
         return GuiSettings()
     defaults = GuiSettings()
     values = {}
