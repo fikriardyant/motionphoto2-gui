@@ -9,21 +9,27 @@ from motionphoto2_gui.engine.directory import ConvertOptions, convert_directory
 def _ffmpeg_pair(folder):
     jpg = folder / "IMG_0001.jpg"
     mov = folder / "IMG_0001.mov"
-    subprocess.run(
+
+    def _run(args):
+        try:
+            subprocess.run(args, check=True, capture_output=True, text=True)
+        except subprocess.CalledProcessError as exc:
+            raise AssertionError(f"ffmpeg failed: {exc.stderr}") from exc
+
+    _run(
         [
             "ffmpeg", "-y", "-f", "lavfi",
             "-i", "color=c=blue:s=64x64:d=1:r=10",
+            "-frames:v", "1",
             str(jpg),
-        ],
-        check=True, capture_output=True,
+        ]
     )
-    subprocess.run(
+    _run(
         [
             "ffmpeg", "-y", "-f", "lavfi",
             "-i", "testsrc=s=64x64:d=1:r=10",
             str(mov),
-        ],
-        check=True, capture_output=True,
+        ]
     )
     return jpg, mov
 
@@ -33,8 +39,9 @@ def _ffmpeg_pair(folder):
 def test_generated_pair_becomes_motion_photo(tmp_path):
     import exiftool
 
-    jpg, _mov = _ffmpeg_pair(tmp_path)
+    jpg, mov = _ffmpeg_pair(tmp_path)
     source_size = jpg.stat().st_size
+    mov_size = mov.stat().st_size
 
     with exiftool.ExifToolHelper() as et:
         summary = convert_directory(
@@ -48,4 +55,4 @@ def test_generated_pair_becomes_motion_photo(tmp_path):
     assert summary.converted == 1
     assert summary.failed == 0
     assert output.exists()
-    assert output.stat().st_size > source_size
+    assert output.stat().st_size > source_size + mov_size

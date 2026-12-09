@@ -22,11 +22,12 @@ Google Photos plays that file as one moving photo on any device.
 ## Requirements
 
 - Python 3.10 or newer.
+- Tkinter: included with most Python installs; Debian/Ubuntu also need `sudo apt install python3-tk python3-venv`.
 - ExifTool in PATH: https://exiftool.org/
 
 Install ExifTool per platform:
 
-- Windows: use the installer at https://exiftool.org/ and accept the defaults.
+- Windows: download the zip from https://exiftool.org/, unzip it, rename `exiftool(-k).exe` to `exiftool.exe`, keep `exiftool_files` beside it, and add the folder to PATH.
 - macOS: `brew install exiftool`
 - Debian and Ubuntu: `sudo apt install libimage-exiftool-perl`
 - Arch Linux: `sudo pacman -S perl-image-exiftool`
@@ -41,9 +42,10 @@ pip install -r requirements.txt
 python run_gui.py
 ```
 
-Windows activation instead:
+Windows (Command Prompt), instead:
 
 ```bat
+py -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 python run_gui.py
@@ -72,6 +74,7 @@ See the NOTICE file for details. Upstream license text is in LICENSE.
 ## Tests
 
 ```bash
+pip install -e ".[dev]"
 python -m pytest -v
 ```
 
