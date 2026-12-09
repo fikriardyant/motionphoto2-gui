@@ -24,7 +24,7 @@ The new project must say so in its README and give credit upstream.
 - One window for folder conversion.
 - Input Directory picker button.
 - Output Directory picker button.
-- Optional single-pair mode with image and video file pickers.
+- Optional single-pair mode with image, video, and output file pickers.
 - Checkboxes for the main MotionPhoto2 directory options:
   Match by EXIF, Recursive, Copy Unmuxed, Incremental Mode,
   Keep Temp, Overwrite, Delete Video.
@@ -53,7 +53,9 @@ The new project must say so in its README and give credit upstream.
 - Upstream code is MIT licensed. Keep the upstream LICENSE file.
 - Keep a NOTICE or README credit naming PetrVys/MotionPhoto2 as the core engine.
 - MotionPhoto2 needs Python 3 and ExifTool in PATH.
-- The GUI itself must use only the Python standard library.
+- The GUI layer must use only the Python standard library.
+- The vendored engine keeps its upstream dependencies: `pyexiftool` and `lxml`.
+- List both engine dependencies in `requirements.txt`.
 - Tkinter folder dialogs must work on Windows, macOS, and Linux.
 - Conversion stays fully offline.
 
@@ -97,6 +99,10 @@ Adapt the directory-mode logic from `motionphoto2.py` into a plain
 function that accepts paths and option flags. Drop the Gooey CLI wrapper.
 Keep the filename matching and EXIF ContentIdentifier matching behavior.
 
+Vendor upstream commit `ff46699215f1071ada579140d73994a4be29a399`.
+Record that hash in NOTICE. Convert upstream `sys.exit` calls in
+`Muxer` into raised exceptions, so one bad pair cannot kill a batch.
+
 Keep the engine free of Tkinter imports. Tests must run headless.
 
 ### GUI layer
@@ -107,6 +113,11 @@ One Tkinter window with these controls:
 - Output Directory entry plus Browse button.
 - Mode choice: Folder mode (default) or Single pair mode.
 - Single pair mode swaps folder fields for Image file and Video file pickers.
+- Output Directory stays optional in folder mode.
+- Blank output writes `<stem>.LIVE.<ext>` beside the source image.
+- Single pair mode shows an Output File picker instead.
+- The picker defaults to `<stem>.LIVE.<ext>` beside the image.
+- Folder-only checkboxes disable themselves in single pair mode.
 - Checkboxes for the options listed under Goals.
 - Verbose checkbox.
 - Run button.
@@ -128,6 +139,12 @@ GUI validation before a run:
 - Input path must exist.
 - Output path differs from input path when Copy Unmuxed is on.
 - Single pair mode needs both files picked.
+- Reject Output Directory plus Overwrite together.
+- Reject Copy Unmuxed plus Overwrite together.
+- Reject Copy Unmuxed plus Delete Video together.
+- Reject Copy Unmuxed without Output Directory.
+- Reject Incremental Mode without Output Directory.
+- Overwrite replaces the original image only when output stays blank.
 - Show one clear popup per problem.
 
 ### Run flow
@@ -137,7 +154,9 @@ GUI validation before a run:
 3. User clicks Run.
 4. GUI starts the engine in a worker thread.
 5. Engine prints progress lines into the log pane.
-6. GUI re-enables Run at the end and shows a done popup.
+6. One failing pair logs an error and the run continues.
+7. GUI re-enables Run at the end and shows a summary popup.
+8. The summary counts converted, skipped, and failed files.
 
 ### ExifTool handling
 
@@ -194,8 +213,10 @@ motionphoto2-gui/
 - Unit tests for unpaired images and videos.
 - Unit tests for Copy Unmuxed behavior.
 - Unit tests for matched-pair-only output by default.
-- Integration test with a small JPG and MOV sample pair, skipped
-  automatically when ExifTool is absent.
+- Integration test generates a synthetic JPG and MOV pair at test time.
+- Never commit personal photos or real Live Photo pairs as fixtures.
+- The pair carries matching ContentIdentifier values for EXIF match tests.
+- Skip the integration test automatically when ExifTool is absent.
 - Manual smoke test: open the GUI, pick a mixed folder, run conversion,
   confirm the log and the output files.
 
@@ -226,3 +247,9 @@ Fikri confirms or corrects this at approval time.
 - Public visibility assumed. Fikri can correct it.
 - Vendoring upstream files with attribution, instead of a git submodule.
 - Gooey dependency dropped. Tkinter replaces it.
+- Builder check settled: engine dependencies stay pyexiftool plus lxml.
+- Builder check settled: output directory stays optional, upstream rules apply.
+- Builder check settled: single pair mode gets an output file picker.
+- Builder check settled: batch runs continue past one failing pair.
+- Builder check settled: upstream snapshot pinned by commit hash.
+- Builder check settled: test fixtures are generated synthetic pairs.
