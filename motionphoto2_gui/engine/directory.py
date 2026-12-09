@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import shutil
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import exiftool
 
 from . import utils
+from .Muxer import Muxer
+from .utils import input_output_binary_compare
 
 IMAGE_EXTENSIONS = {".heic", ".heif", ".avif", ".jpg", ".jpeg"}
 VIDEO_EXTENSIONS = {".mp4", ".mov"}
@@ -66,6 +69,8 @@ def match_by_filename(
 ) -> tuple[list[tuple[str, str]], list[str], list[str]]:
     by_stem: dict[str, deque[tuple[int, str]]] = {}
     for idx, video in enumerate(videos):
+        if Path(video).suffix.lower() not in VIDEO_EXTENSIONS:
+            continue
         key = Path(video).with_suffix("").as_posix()
         by_stem.setdefault(key, deque()).append((idx, video))
     for key, candidates in by_stem.items():
@@ -106,14 +111,14 @@ def match_by_exif(
 ) -> tuple[list[tuple[str, str]], list[str], list[str]]:
     by_id: dict[str, deque[int]] = {}
     for idx, video in enumerate(videos):
-        content_id = (video_ids.get(video) or "").strip()
+        content_id = str(video_ids.get(video) or "").strip()
         if content_id:
             by_id.setdefault(content_id, deque()).append(idx)
     pairs: list[tuple[str, str]] = []
     unmatched: list[str] = []
     used_indices: set[int] = set()
     for image in images:
-        content_id = (image_ids.get(image) or "").strip()
+        content_id = str(image_ids.get(image) or "").strip()
         candidates = by_id.get(content_id) if content_id else None
         if candidates:
             image_parent = Path(image).parent.as_posix()
@@ -234,3 +239,136 @@ def scan_directory(
         unsupported=unsupported,
         already_motion=already_motion,
     )
+
+
+@dataclass
+class ConvertOptions:
+    output_directory: Optional[str] = None
+    exif_match: bool = False
+    recursive: bool = False
+    copy_unmuxed: bool = False
+    incremental_mode: bool = False
+    delete_video: bool = False
+    overwrite: bool = False
+    keep_temp: bool = False
+    verbose: bool = False
+
+
+@dataclass
+class RunSummary:
+    converted: int = 0
+    skipped: int = 0
+    failed: int = 0
+    cancelled: bool = False
+    failures: list[str] = field(default_factory=list)
+
+
+def convert_pair(
+    image_fpath: str,
+    video_fpath: str,
+    output_fpath: Optional[str] = None,
+    *,
+    et,
+    delete_video: bool = False,
+    overwrite: bool = False,
+    keep_temp: bool = False,
+    verbose: bool = False,
+) -> None:
+    Muxer(
+        image_fpath=image_fpath,
+        video_fpath=video_fpath,
+        exiftool=et,
+        output_fpath=output_fpath,
+        delete_video=delete_video,
+        delete_temp=not keep_temp,
+        overwrite=overwrite,
+        verbose=verbose,
+    ).mux()
+
+
+def convert_directory(
+    input_dir: str,
+    options: ConvertOptions,
+    *,
+    et,
+    log: Callable[[str], None] = print,
+    progress: Optional[Callable[[int, int], None]] = None,
+    cancel_event=None,
+) -> RunSummary:
+    base = Path(input_dir).resolve()
+    output_base = None
+    if options.output_directory:
+        output_base = Path(options.output_directory).resolve()
+    if options.copy_unmuxed and output_base is None:
+        raise ValueError("copy_unmuxed needs an output directory")
+
+    scan = scan_directory(
+        str(base),
+        recursive=options.recursive,
+        exif_match=options.exif_match,
+        et=et,
+    )
+    if output_base is not None:
+        output_base.mkdir(parents=True, exist_ok=True)
+
+    summary = RunSummary()
+    total = len(scan.pairs)
+    if progress is not None:
+        progress(0, total)
+
+    for index, (image, video) in enumerate(scan.pairs, start=1):
+        if cancel_event is not None and cancel_event.is_set():
+            summary.cancelled = True
+            log("Conversion cancelled by user.")
+            break
+        if progress is not None:
+            progress(index, total)
+
+        output_subdir = None
+        if output_base is not None:
+            output_subdir = output_base / Path(image).parent
+            output_subdir.mkdir(parents=True, exist_ok=True)
+            if options.incremental_mode:
+                existing = output_base / Path(image)
+                if existing.exists() and input_output_binary_compare(
+                    str(base / video), str(existing)
+                ):
+                    summary.skipped += 1
+                    log(f"Skipping {image}: already converted")
+                    continue
+
+        try:
+            Muxer(
+                image_fpath=str(base / image),
+                video_fpath=str(base / video),
+                exiftool=et,
+                output_directory=str(output_subdir) if output_subdir else None,
+                delete_video=options.delete_video,
+                delete_temp=not options.keep_temp,
+                overwrite=options.overwrite,
+                verbose=options.verbose,
+            ).mux()
+            summary.converted += 1
+            log(f"Converted {image}")
+        except Exception as exc:
+            summary.failed += 1
+            failure = f"{image}: {exc}"
+            summary.failures.append(failure)
+            log(f"FAILED {failure}")
+
+    if options.copy_unmuxed and not summary.cancelled and output_base is not None:
+        sources = (
+            list(scan.unpaired_images)
+            + list(scan.already_motion)
+            + list(scan.unpaired_videos)
+            + list(scan.unsupported)
+        )
+        for rel in sources:
+            destination_dir = output_base / Path(rel).parent
+            destination_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(base / rel, destination_dir)
+            log(f"Copied unpaired {rel}")
+
+    if progress is not None and not summary.cancelled:
+        progress(total, total)
+    return summary
