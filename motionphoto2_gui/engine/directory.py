@@ -258,6 +258,7 @@ class ConvertOptions:
 class RunSummary:
     converted: int = 0
     skipped: int = 0
+    copied: int = 0
     failed: int = 0
     cancelled: bool = False
     failures: list[str] = field(default_factory=list)
@@ -295,6 +296,14 @@ def convert_directory(
     progress: Optional[Callable[[int, int], None]] = None,
     cancel_event=None,
 ) -> RunSummary:
+    """Convert all pairs found under ``input_dir``.
+
+    ``log`` and ``progress`` are called synchronously on the calling
+    thread. When called from a worker thread, they must be thread-safe
+    and must not raise. ``cancel_event`` is any object with an
+    ``is_set()`` method. ``progress(index, total)`` fires after each
+    pair finishes.
+    """
     base = Path(input_dir).resolve()
     output_base = None
     if options.output_directory:
@@ -321,13 +330,9 @@ def convert_directory(
             summary.cancelled = True
             log("Conversion cancelled by user.")
             break
-        if progress is not None:
-            progress(index, total)
-
         output_subdir = None
         if output_base is not None:
             output_subdir = output_base / Path(image).parent
-            output_subdir.mkdir(parents=True, exist_ok=True)
             if options.incremental_mode:
                 existing = output_base / Path(image)
                 if existing.exists() and input_output_binary_compare(
@@ -335,9 +340,13 @@ def convert_directory(
                 ):
                     summary.skipped += 1
                     log(f"Skipping {image}: already converted")
+                    if progress is not None:
+                        progress(index, total)
                     continue
 
         try:
+            if output_subdir is not None:
+                output_subdir.mkdir(parents=True, exist_ok=True)
             Muxer(
                 image_fpath=str(base / image),
                 video_fpath=str(base / video),
@@ -355,6 +364,11 @@ def convert_directory(
             failure = f"{image}: {exc}"
             summary.failures.append(failure)
             log(f"FAILED {failure}")
+        if progress is not None:
+            progress(index, total)
+
+    if cancel_event is not None and cancel_event.is_set():
+        summary.cancelled = True
 
     if options.copy_unmuxed and not summary.cancelled and output_base is not None:
         sources = (
@@ -364,11 +378,20 @@ def convert_directory(
             + list(scan.unsupported)
         )
         for rel in sources:
-            destination_dir = output_base / Path(rel).parent
-            destination_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(base / rel, destination_dir)
+            if cancel_event is not None and cancel_event.is_set():
+                summary.cancelled = True
+                log("Conversion cancelled by user.")
+                break
+            try:
+                destination_dir = output_base / Path(rel).parent
+                destination_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(base / rel, destination_dir)
+            except Exception as exc:
+                summary.failed += 1
+                summary.failures.append(f"{rel}: {exc}")
+                log(f"FAILED {rel}: {exc}")
+                continue
+            summary.copied += 1
             log(f"Copied unpaired {rel}")
 
-    if progress is not None and not summary.cancelled:
-        progress(total, total)
     return summary
