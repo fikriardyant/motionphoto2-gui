@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "motionphoto2-gui"
+version = "0.1.0"
+description = "Tkinter GUI using MotionPhoto2 as the core engine"
+requires-python = ">=3.10"
+dependencies = [
+    "pyexiftool",
+    "lxml",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

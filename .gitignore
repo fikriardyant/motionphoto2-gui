@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+motionphoto2_gui_config.json
+*.LIVE.*
+*.LIVE.XMP
