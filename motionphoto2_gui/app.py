@@ -47,7 +47,7 @@ def open_folder(path) -> None:
 
 class _QueueLogHandler(logging.Handler):
     def __init__(self, queue):
-        super().__init__(level=logging.INFO)
+        super().__init__(level=logging.DEBUG)
         self._queue = queue
 
     def emit(self, record):
@@ -69,11 +69,14 @@ class MotionPhoto2App(tk.Tk):
         self._queue: queue.Queue = queue.Queue()
         self._cancel = threading.Event()
         self._worker: threading.Thread | None = None
+        self._close_pending = False
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
         self._log_handler = _QueueLogHandler(self._queue)
         self._log_handler.setFormatter(
             logging.Formatter("%(levelname)s %(name)s: %(message)s")
         )
         root_logger = logging.getLogger()
+        self._previous_root_level = root_logger.level
         root_logger.addHandler(self._log_handler)
         root_logger.setLevel(logging.INFO)
         self._build_vars()
@@ -89,6 +92,30 @@ class MotionPhoto2App(tk.Tk):
                     "Install ExifTool, then restart this app.",
                 ),
             )
+
+    def _on_close(self) -> None:
+        if self._worker is not None and self._worker.is_alive():
+            if not self._close_pending:
+                self._close_pending = True
+                self._cancel.set()
+                self._log("Close requested. Finishing the current step first...")
+            return
+        self.destroy()
+
+    def destroy(self):
+        try:
+            root_logger = logging.getLogger()
+            handler = getattr(self, "_log_handler", None)
+            if handler is not None:
+                root_logger.removeHandler(handler)
+            if hasattr(self, "_previous_root_level"):
+                root_logger.setLevel(self._previous_root_level)
+        except Exception:
+            pass
+        try:
+            super().destroy()
+        except Exception:
+            pass
 
     def _build_vars(self) -> None:
         defaults = GuiSettings()
@@ -290,16 +317,20 @@ class MotionPhoto2App(tk.Tk):
 
     def _apply_preset(self) -> None:
         self._apply_settings(apply_safe_preset(self._collect_settings()))
+        self._save_settings()
         self._log("Safe Google Photos preset applied.")
 
     def _pick_directory(self, variable: tk.StringVar) -> None:
-        picked = filedialog.askdirectory(initialdir=variable.get() or None)
+        current = variable.get()
+        initialdir = current if current and Path(current).is_dir() else None
+        picked = filedialog.askdirectory(initialdir=initialdir)
         if picked:
             variable.set(picked.replace("/", os.sep))
 
     def _pick_file(self, variable: tk.StringVar, file_types) -> None:
         current = variable.get()
-        initial_dir = str(Path(current).parent) if current else None
+        parent = Path(current).parent if current else None
+        initial_dir = str(parent) if parent is not None and parent.is_dir() else None
         picked = filedialog.askopenfilename(
             filetypes=file_types, initialdir=initial_dir
         )
@@ -337,15 +368,18 @@ class MotionPhoto2App(tk.Tk):
             return None
         return settings
 
-    def _start_worker(self, target) -> None:
+    def _start_worker(self, target, cancellable=False) -> None:
         if self._worker is not None and self._worker.is_alive():
             return
         self._cancel.clear()
         self._progress["maximum"] = 100
         self._progress["value"] = 0
+        self._preset_button.configure(state="disabled")
         self._preview_button.configure(state="disabled")
         self._run_button.configure(state="disabled")
-        self._cancel_button.configure(state="normal")
+        self._cancel_button.configure(
+            state="normal" if cancellable else "disabled"
+        )
 
         def runner():
             try:
@@ -363,18 +397,38 @@ class MotionPhoto2App(tk.Tk):
             return
         if settings.mode == "single":
             def job():
+                if not settings.exif_match:
+                    return ("pair_check", "Pair ready. EXIF matching is off.")
                 with exiftool.ExifToolHelper() as et:
-                    if not settings.exif_match:
-                        return ("pair_check", "Pair ready. EXIF matching is off.")
-                    image_meta, video_meta = et.get_metadata(
+                    records = et.get_metadata(
                         [settings.input_image, settings.input_video]
                     )
-                    image_id = (
-                        image_meta.get("MakerNotes:ContentIdentifier") or ""
-                    ).strip()
-                    video_id = (
-                        video_meta.get("QuickTime:ContentIdentifier") or ""
-                    ).strip()
+                    if len(records) != 2:
+                        return (
+                            "pair_check",
+                            "Could not read metadata for both files.",
+                        )
+                    by_source = {}
+                    for rec in records:
+                        source = rec.get("SourceFile")
+                        if source:
+                            by_source[Path(source).resolve().as_posix()] = rec
+
+                    def _cid(path, key):
+                        rec = by_source.get(Path(path).resolve().as_posix())
+                        if rec is None:
+                            return ""
+                        value = rec.get(key)
+                        if value is None:
+                            value = rec.get(key.rsplit(":", 1)[-1])
+                        return "" if value is None else str(value).strip()
+
+                    image_id = _cid(
+                        settings.input_image, "MakerNotes:ContentIdentifier"
+                    )
+                    video_id = _cid(
+                        settings.input_video, "QuickTime:ContentIdentifier"
+                    )
                     if image_id and image_id == video_id:
                         return ("pair_check", "Files match by ContentIdentifier.")
                     return (
@@ -442,7 +496,7 @@ class MotionPhoto2App(tk.Tk):
                 )
             return ("convert", summary)
 
-        self._start_worker(job)
+        self._start_worker(job, cancellable=True)
 
     def _cancel_run(self) -> None:
         self._cancel.set()
@@ -476,22 +530,37 @@ class MotionPhoto2App(tk.Tk):
                         self._progress["value"] = current
                 elif kind == "done":
                     self._on_done(payload)
+                    if getattr(self, "_close_pending", False):
+                        break
                 elif kind == "error":
                     self._finish_worker()
+                    if getattr(self, "_close_pending", False):
+                        break
                     self._log(f"ERROR: {payload}")
                     messagebox.showerror("Error", payload)
         except queue.Empty:
             pass
-        self.after(100, self._poll_queue)
+        finally:
+            try:
+                if self.winfo_exists():
+                    self.after(100, self._poll_queue)
+            except tk.TclError:
+                pass
 
     def _finish_worker(self) -> None:
         self._worker = None
         self._preview_button.configure(state="normal")
         self._run_button.configure(state="normal")
         self._cancel_button.configure(state="disabled")
+        self._preset_button.configure(state="normal")
+        if getattr(self, "_close_pending", False):
+            self.destroy()
+            return
 
     def _on_done(self, payload) -> None:
         self._finish_worker()
+        if getattr(self, "_close_pending", False):
+            return
         kind, data = payload
         if kind == "scan":
             self._log(f"Matched pairs: {len(data.pairs)}")
