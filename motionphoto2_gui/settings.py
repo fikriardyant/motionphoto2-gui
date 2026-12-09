@@ -36,8 +36,19 @@ def load_settings(path: Path) -> GuiSettings:
         return GuiSettings()
     if not isinstance(data, dict):
         return GuiSettings()
-    known = {field.name for field in fields(GuiSettings)}
-    values = {key: value for key, value in data.items() if key in known}
+    defaults = GuiSettings()
+    values = {}
+    for f in fields(GuiSettings):
+        if f.name not in data:
+            continue
+        want_str = f.type in (str, "str")
+        value = data[f.name]
+        if (want_str and isinstance(value, str)) or (
+            (not want_str) and type(value) is bool
+        ):
+            values[f.name] = value
+    if values.get("mode", defaults.mode) not in ("folder", "single"):
+        values["mode"] = defaults.mode
     return GuiSettings(**values)
 
 
@@ -62,7 +73,7 @@ def apply_safe_preset(settings: GuiSettings) -> GuiSettings:
     )
     if not preset.output_directory and preset.input_directory:
         input_path = Path(preset.input_directory.rstrip("/\\"))
-        if input_path.name:
+        if input_path.name and input_path.name not in {".", ".."}:
             preset.output_directory = str(
                 input_path.parent / f"{input_path.name}_motion_photos"
             )
