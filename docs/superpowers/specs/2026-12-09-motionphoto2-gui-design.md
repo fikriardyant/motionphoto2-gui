@@ -1,7 +1,7 @@
 # MotionPhoto2 GUI — Design
 
 Date: 2026-12-09
-Status: Draft for approval
+Status: Approved 2026-12-09, plus five added features
 Project folder: `~/Documents/Motionphoto2 gui`
 Proposed GitHub repo: `motionphoto2-gui` under `fikriardyant`
 
@@ -33,6 +33,11 @@ The new project must say so in its README and give credit upstream.
 - Run button disabled during conversion.
 - Clear startup error if ExifTool is missing.
 - Conversion work runs off the UI thread.
+- Preview Scan button shows matched pairs before conversion.
+- Progress bar and Cancel button control long runs.
+- Settings and folders persist between sessions.
+- Open Output Folder button opens the result folder.
+- Safe Google Photos Preset button applies safe defaults.
 
 ## Non-goals
 
@@ -122,6 +127,11 @@ One Tkinter window with these controls:
 - Verbose checkbox.
 - Run button.
 - Log text pane.
+- Preview Scan button beside Run.
+- Progress bar under the controls.
+- Cancel button beside Run, enabled only during a run.
+- Open Output Folder button, enabled after a run.
+- Safe Google Photos Preset button.
 
 GUI defaults:
 
@@ -147,16 +157,36 @@ GUI validation before a run:
 - Overwrite replaces the original image only when output stays blank.
 - Show one clear popup per problem.
 
+### Settings persistence
+
+- Save folders, mode, and checkbox states to `motionphoto2_gui_config.json`.
+- The file sits beside `run_gui.py` for source runs.
+- Load the file at startup when it exists.
+- Ignore a corrupt file and log one line.
+- Save settings when the user clicks Run or Preview Scan.
+- Add the config file to `.gitignore`.
+
+### Safe Google Photos Preset
+
+- Match by EXIF on and Copy Unmuxed on.
+- Recursive, Incremental Mode, Keep Temp, and Verbose off.
+- Overwrite and Delete Video off.
+- Blank output becomes a sibling `<input folder>_motion_photos` path.
+- User can change every value after applying the preset.
+
 ### Run flow
 
 1. User picks folders with Browse buttons.
-2. User ticks options.
-3. User clicks Run.
-4. GUI starts the engine in a worker thread.
-5. Engine prints progress lines into the log pane.
-6. One failing pair logs an error and the run continues.
-7. GUI re-enables Run at the end and shows a summary popup.
-8. The summary counts converted, skipped, and failed files.
+2. User ticks options or applies the preset.
+3. User clicks Preview Scan or Run.
+4. Preview Scan lists matched pairs and unpaired files. It writes nothing.
+5. Run starts the engine in a worker thread.
+6. Engine prints progress lines and updates the progress bar.
+7. Cancel stops the loop after the current pair finishes.
+8. One failing pair logs an error and the run continues.
+9. GUI re-enables Run and shows a summary popup.
+10. The summary counts converted, skipped, and failed files.
+11. Open Output Folder button becomes enabled after the run.
 
 ### ExifTool handling
 
@@ -219,6 +249,11 @@ motionphoto2-gui/
 - Skip the integration test automatically when ExifTool is absent.
 - Manual smoke test: open the GUI, pick a mixed folder, run conversion,
   confirm the log and the output files.
+- Unit test Preview Scan counts for a mixed temp folder.
+- Unit test Preview Scan writes no files.
+- Unit test config save and load roundtrip.
+- Unit test preset applies the expected flag set.
+- Unit test Cancel stops the loop between pairs.
 
 ## Publish step
 
@@ -253,3 +288,7 @@ Fikri confirms or corrects this at approval time.
 - Builder check settled: batch runs continue past one failing pair.
 - Builder check settled: upstream snapshot pinned by commit hash.
 - Builder check settled: test fixtures are generated synthetic pairs.
+- Added 2026-12-09: preview scan, progress bar, and Cancel button.
+- Added 2026-12-09: remembered settings and open output button.
+- Added 2026-12-09: safe Google Photos preset button.
+- Added features picked by Fikri from builder proposals.
