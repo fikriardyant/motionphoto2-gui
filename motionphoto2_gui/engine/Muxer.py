@@ -1,7 +1,6 @@
 import logging
 import exiftool
 import os
-import sys
 import shutil
 
 from pathlib import Path
@@ -16,13 +15,6 @@ from .utils import (
 
 from . import constants as const
 from .SamsungTags import SamsungTags
-
-logging.basicConfig(
-    handlers=[logging.StreamHandler(sys.stdout)],
-    level=logging.DEBUG,
-    format="[%(asctime)s] [%(levelname)s] [%(name)s] - %(message)s",
-    datefmt="%d/%m/%Y %H:%M:%S"
-)
 
 class MuxError(Exception):
     pass

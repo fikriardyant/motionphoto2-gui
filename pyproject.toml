@@ -12,5 +12,11 @@ dependencies = [
     "lxml",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools]
+packages = ["motionphoto2_gui", "motionphoto2_gui.engine"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

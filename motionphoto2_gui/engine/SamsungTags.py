@@ -1,5 +1,3 @@
-import os
-import sys
 import struct
 
 from . import constants as const
